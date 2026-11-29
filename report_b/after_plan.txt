@@ -1,0 +1,48 @@
+CREATE INDEX IF NOT EXISTS idx_plays_played_at_cover
+    ON plays (played_at) INCLUDE (user_id, play_duration_seconds);
+CREATE INDEX
+DROP INDEX IF EXISTS idx_plays_played_at;
+DROP INDEX
+VACUUM ANALYZE plays;
+VACUUM
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT a.account_id, a.name,
+       ROUND(SUM(p.play_duration_seconds) / 60.0, 1) AS minutes
+FROM   accounts a
+JOIN   plays p ON p.user_id = a.account_id
+WHERE  p.played_at >= '2025-12-01'
+  AND  p.played_at <  '2026-01-01'
+GROUP  BY a.account_id, a.name
+ORDER  BY minutes DESC NULLS LAST, a.account_id ASC
+LIMIT  20;
+                                                                                   QUERY PLAN                                                                                   
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=9034.07..9034.12 rows=20 width=50) (actual time=32.119..32.121 rows=20.00 loops=1)
+   Buffers: shared hit=513 read=479
+   ->  Sort  (cost=9034.07..9159.10 rows=50012 width=50) (actual time=32.118..32.119 rows=20.00 loops=1)
+         Sort Key: (round(((sum(p.play_duration_seconds))::numeric / 60.0), 1)) DESC NULLS LAST, a.account_id
+         Sort Method: top-N heapsort  Memory: 27kB
+         Buffers: shared hit=513 read=479
+         ->  HashAggregate  (cost=6828.06..7703.27 rows=50012 width=50) (actual time=25.041..29.680 rows=41767.00 loops=1)
+               Group Key: a.account_id
+               Batches: 1  Memory Usage: 3353kB
+               Buffers: shared hit=510 read=479
+               ->  Hash Join  (cost=1632.70..6227.27 rows=120157 width=22) (actual time=3.630..17.059 rows=122930.00 loops=1)
+                     Hash Cond: (p.user_id = a.account_id)
+                     Buffers: shared hit=510 read=479
+                     ->  Index Only Scan using idx_plays_played_at_cover on plays p  (cost=0.43..4279.57 rows=120157 width=8) (actual time=0.010..4.427 rows=122930.00 loops=1)
+                           Index Cond: ((played_at >= '2025-12-01 00:00:00'::timestamp without time zone) AND (played_at < '2026-01-01 00:00:00'::timestamp without time zone))
+                           Heap Fetches: 0
+                           Index Searches: 1
+                           Buffers: shared hit=3 read=479
+                     ->  Hash  (cost=1007.12..1007.12 rows=50012 width=18) (actual time=3.613..3.614 rows=50012.00 loops=1)
+                           Buckets: 65536  Batches: 1  Memory Usage: 2994kB
+                           Buffers: shared hit=507
+                           ->  Seq Scan on accounts a  (cost=0.00..1007.12 rows=50012 width=18) (actual time=0.003..1.796 rows=50012.00 loops=1)
+                                 Buffers: shared hit=507
+ Planning:
+   Buffers: shared hit=123 read=14 written=1
+ Planning Time: 2.397 ms
+ Execution Time: 32.198 ms
+(27 rows)
+

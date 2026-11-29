@@ -1,0 +1,46 @@
+CREATE INDEX IF NOT EXISTS idx_plays_user_played_track
+    ON plays (user_id, played_at, track_id);
+CREATE INDEX
+ANALYZE plays;
+ANALYZE
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT s.song_id, s.title, COUNT(*) AS play_count
+FROM   plays p
+JOIN   songs s ON s.song_id = p.track_id
+WHERE  p.user_id = 1
+  AND  p.played_at >= '2025-01-01'
+  AND  p.played_at <  '2026-01-01'
+GROUP  BY s.song_id, s.title
+ORDER  BY play_count DESC, s.song_id ASC
+LIMIT  20;
+                                                                                            QUERY PLAN                                                                                            
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=508.12..508.17 rows=20 width=158) (actual time=1.394..1.396 rows=20.00 loops=1)
+   Buffers: shared hit=5 read=52
+   ->  Sort  (cost=508.12..509.17 rows=420 width=158) (actual time=1.394..1.395 rows=20.00 loops=1)
+         Sort Key: (count(*)) DESC, s.song_id
+         Sort Method: quicksort  Memory: 26kB
+         Buffers: shared hit=5 read=52
+         ->  HashAggregate  (cost=492.75..496.95 rows=420 width=158) (actual time=1.383..1.386 rows=27.00 loops=1)
+               Group Key: s.song_id
+               Batches: 1  Memory Usage: 48kB
+               Buffers: shared hit=2 read=52
+               ->  Hash Join  (cost=19.88..445.51 rows=9448 width=150) (actual time=0.026..0.958 rows=10040.00 loops=1)
+                     Hash Cond: (p.track_id = s.song_id)
+                     Buffers: shared hit=2 read=52
+                     ->  Index Only Scan using idx_plays_user_played_track on plays p  (cost=0.43..401.01 rows=9448 width=4) (actual time=0.013..0.391 rows=10040.00 loops=1)
+                           Index Cond: ((user_id = 1) AND (played_at >= '2025-01-01 00:00:00'::timestamp without time zone) AND (played_at < '2026-01-01 00:00:00'::timestamp without time zone))
+                           Heap Fetches: 0
+                           Index Searches: 1
+                           Buffers: shared hit=1 read=52
+                     ->  Hash  (cost=14.20..14.20 rows=420 width=150) (actual time=0.009..0.009 rows=27.00 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                           Buffers: shared hit=1
+                           ->  Seq Scan on songs s  (cost=0.00..14.20 rows=420 width=150) (actual time=0.004..0.006 rows=27.00 loops=1)
+                                 Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=92 read=10
+ Planning Time: 1.823 ms
+ Execution Time: 1.426 ms
+(27 rows)
+
